@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cellmap-genetic-interaction-learning"
+version = "0.1.0"
+description = "Reproducible SVD and variational-autoencoder analysis of yeast genetic-interaction profiles."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "matplotlib>=3.8",
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "scikit-learn>=1.4",
+  "scipy>=1.12",
+  "torch>=2.2",
+  "umap-learn>=0.5.6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ipykernel>=6.29",
+  "jupyter>=1.0",
+  "nbclient>=0.10",
+  "nbformat>=5.10",
+  "pytest>=8.0",
+]
+
+[project.scripts]
+cellmap-embed = "cellmap_embedding.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
