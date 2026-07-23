@@ -1,4 +1,4 @@
-# Learning structure in the yeast genetic-interaction map
+# Learning structure in the yeast genetic interaction map
 
 An end-to-end **data-analysis and bioinformatics project** for turning the Cell
 Map’s quantitative yeast genetic-interaction profiles into compact,
@@ -8,7 +8,7 @@ beta-annealed variational autoencoder (VAE), K-means clustering, UMAP/PCA
 visualization, and validation through automated tests and an executable
 notebook.
 
-> Portfolio status: the code and tutorial are executed on deterministic
+> The code and tutorial are executed on deterministic
 > synthetic data, and the complete pipeline is smoke-tested against the
 > official `SGA_NxN_clustered.cdt` file with a reduced 20-component,
 > five-epoch configuration. Biological conclusions require a full, documented
@@ -16,7 +16,7 @@ notebook.
 
 ![Synthetic demonstration of the pipeline](assets/demo_overview.png)
 
-## Why this project matters
+## Why this project matters?
 
 The Costanzo et al. global interaction map contains measurements from roughly
 23 million double mutants and covers about 90% of budding-yeast genes. This
@@ -31,7 +31,7 @@ repository shows how to:
 - package the analysis as a tested command-line workflow and executable
   notebook.
 
-## Data-analysis skills demonstrated
+## Data Analysis skills demonstrated
 
 | Skill | Evidence in this repository |
 |---|---|
@@ -48,7 +48,7 @@ Together, these components show practical ability with Python, NumPy, pandas,
 scikit-learn, PyTorch, quantitative validation, scientific communication, and
 reproducible analytical workflow design.
 
-## Important data-model correction
+## Important data model correction
 
 The published NxN matrix is **rectangular**, not a fully symmetric gene-by-gene
 matrix: rows are query mutant strains and columns are array mutant strains.
