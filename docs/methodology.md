@@ -6,98 +6,86 @@ Can high-dimensional quantitative genetic-interaction profiles be represented
 in a smaller space that preserves reproducible structure and supports
 exploratory grouping of yeast query mutants?
 
-## Source data
+## Source and preparation
 
-The pipeline targets the May 2016 Cell Map Clustered Data Table files,
-especially `SGA_NxN_clustered.cdt`. A CDT contains six metadata columns,
-six header/weight rows, and a rectangular numeric block of epsilon scores.
-The authoritative source is:
+The pipeline targets the May 2016 Cell Map Clustered Data Table, especially
+`SGA_NxN_clustered.cdt`. It validates the six CDT header records, parses query
+and array metadata separately, converts epsilon scores to `float32`, and saves
+an observation mask before replacing missing cells with zero.
 
-https://thecellmap.org/yeast/costanzo2016/
+Zero is the neutral genetic-interaction baseline. Its use for imputation is a
+modeling assumption, not evidence that an unobserved interaction was measured
+as neutral.
 
-The repository does not redistribute the raw files.
+## Evaluation split
 
-## Preparation
+A deterministic split partitions whole query profiles into training and
+validation sets. It is created before model fitting and reused by every stage:
 
-1. Validate the expected CDT header records: `GID`, `AID`, `ORF`, `Name`,
-   `Label`, and `EWEIGHT`.
-2. Parse row and column strain metadata separately from the numeric matrix.
-3. Convert epsilon scores to `float32`.
-4. Save an observation mask before imputation.
-5. Replace missing numeric cells with zero for the model input.
+1. SVD loadings are fit on training query profiles only.
+2. Validation profiles are projected onto those fixed loadings.
+3. Feature scaling is estimated from training SVD scores only.
+4. VAE optimization uses training queries and checkpoint selection uses
+   validation queries.
 
-Zero is the neutral genetic-interaction baseline, but zero-imputation is a
-modeling assumption rather than a claim that unobserved cells were measured as
-neutral. The retained mask supports observed-cell diagnostics and later
-sensitivity analyses.
+This prevents held-out query information from entering the representation or
+scaler. It tests transfer to unseen query profiles, not causal or
+cross-experiment generalization.
 
 ## Randomized SVD
 
-The epsilon profile matrix \(X\) is approximated by:
+For the training matrix \(X_{train}\):
 
 \[
-X \approx U_k \Sigma_k V_k^T
+X_{train} \approx U_k \Sigma_k V_k^T
 \]
 
-where \(k\) is user-configurable. Query-profile coordinates are
-\(U_k\Sigma_k\), while rows of \(V_k^T\) describe array-feature loadings.
-The implementation uses a fixed random seed and reports:
+All query profiles are transformed with \(XV_k\). The implementation is
+uncentered because epsilon zero has a meaningful neutral interpretation.
+Reported energy is explicitly referenced to the training matrix.
 
-- singular values;
-- fraction of total squared matrix energy captured by each component;
-- cumulative captured energy;
-- root-mean-square reconstruction error on all and observed cells.
+## VAE and linear baseline
 
-The analysis is intentionally uncentered because epsilon zero has a meaningful
-neutral interpretation. Centering can be added as a sensitivity analysis, but
-it changes the question from interaction magnitude to deviation from the
-average profile.
+The beta-annealed VAE operates on standardized SVD scores and retains the
+checkpoint with the lowest validation objective. A standardized PCA model of
+the same latent dimension is fit on the identical training split and scored on
+the identical validation split. This makes nonlinear-versus-linear
+reconstruction comparisons auditable.
 
-## Variational autoencoder
+## Masked-entry reconstruction
 
-The VAE operates on standardized SVD query scores rather than on the full
-matrix. With 50 SVD features and nine latent variables, it performs nonlinear
-compression.
+The pipeline samples observed interaction cells within training queries,
+removes them before a separate SVD fit, and reports RMSE on those hidden values.
+A zero-prediction RMSE is included as a neutral baseline. This test complements
+the profile holdout by asking whether local observed entries can be recovered.
 
-The objective per mini-batch is:
+## Clustering and robustness
 
-\[
-\mathcal{L} =
-\text{MSE}(x, \hat{x}) +
-\beta \, D_{KL}\left(q_\phi(z|x)\,\|\,\mathcal{N}(0,I)\right)
-\]
+K-means is applied to VAE posterior means. Pairwise adjusted Rand index across
+multiple K-means seeds quantifies assignment stability. UMAP provides an
+exploratory view, with deterministic PCA as a fallback.
 
-`beta` increases linearly from zero to one during a warm-up period. A
-deterministic train/validation split across query profiles is used for
-diagnostics. The best validation checkpoint is retained.
+## Optional functional enrichment
 
-## Exploratory modules
-
-K-means is applied to posterior-mean embeddings. UMAP creates a two-dimensional
-view; PCA is used as a deterministic fallback if UMAP is unavailable. These
-clusters are hypotheses, not validated functional modules.
-
-Recommended biological validation:
-
-1. Gene Ontology and pathway enrichment with multiple-testing correction.
-2. Cluster stability across seeds, component counts, and latent dimensions.
-3. Comparison with published interaction-profile similarity matrices.
-4. Held-out interaction prediction or masked-entry reconstruction.
-5. Inspection of known complexes and pathways as positive controls.
+When the caller supplies named annotation sets, each cluster is tested for
+over-representation with a one-sided hypergeometric test. Benjamini-Hochberg
+correction controls false discovery rate across all cluster/set tests. The
+annotation path and test counts are recorded; the repository does not bundle or
+imply a biological annotation source.
 
 ## Claims policy
 
-Allowed after a successful run:
+Allowed after a named successful run:
 
-- the pipeline executed on a named dataset and recorded its dimensions;
-- the reported SVD energy and reconstruction metrics;
-- the reported VAE train/validation metrics;
-- the number and membership of exploratory clusters.
+- matrix dimensions, coverage, and missingness;
+- out-of-sample SVD and VAE reconstruction diagnostics;
+- masked-cell and linear-baseline results;
+- cluster membership and stability;
+- enrichment statistics tied to a documented annotation source.
 
 Not allowed without additional evidence:
 
-- clusters represent biological pathways;
-- the VAE discovers causal mechanisms;
-- low validation loss proves biological generalization;
-- visual separation alone demonstrates functional enrichment.
-
+- clusters are biological pathways;
+- the VAE identifies mechanisms or causality;
+- one dataset or random seed establishes generalization;
+- visual separation alone establishes functional relevance.

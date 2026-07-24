@@ -1,34 +1,32 @@
 # Validation record
 
-## Overall assessment
+## Current assessment
 
-**Engineering artifact: ready to share. Scientific analysis: share only with
-caveats until the full configuration and biological validation are complete.**
+**Engineering artifact: ready to share. Scientific findings: require a full
+registered run, external annotations, and sensitivity analysis.**
 
-Validation date: 2026-07-23.
+Validation updated: 2026-07-24.
 
 ## Automated checks
 
-- `python -m unittest discover -s tests -v`: passed.
-- Synthetic CDT parsing, mask retention, SVD, VAE, and clustering: passed.
-- Tutorial notebook: eight of eight code cells executed; zero error outputs.
-- Final notebook assertion: `All deterministic tutorial checks passed.`
+CI and the local test suite exercise:
+
+- CDT parsing and observation-mask retention;
+- a deterministic, disjoint query-profile split;
+- SVD fitting on training queries with out-of-sample transformation;
+- train-only VAE scaling and explicit validation indices;
+- a standardized PCA validation baseline;
+- masked observed-cell reconstruction;
+- K-means stability across seeds;
+- enrichment statistics and bounded BH-adjusted q-values.
+
+The synthetic CLI smoke test also asserts that the manifest records held-out
+query profiles and masked observed cells.
 
 ## Official-data smoke test
 
-Source: Cell Map May 2016 `SGA_NxN_clustered.cdt`.
-
-Configuration:
-
-- randomized SVD components: 20;
-- VAE input dimensions: 20;
-- VAE latent dimensions: 5;
-- VAE epochs: 5;
-- clusters: 5;
-- 2D projection: PCA;
-- random seed: 42.
-
-Observed preparation metrics:
+The earlier compatibility run used the May 2016
+`SGA_NxN_clustered.cdt` file:
 
 | Check | Result |
 |---|---:|
@@ -41,26 +39,18 @@ Observed preparation metrics:
 | Observed epsilon range | -1.162 to 0.877 |
 | Observed epsilon mean | -0.00391 |
 
-Observed SVD smoke-test metrics:
-
-| Check | Result |
-|---|---:|
-| Captured squared-matrix energy (20 components) | 16.08% |
-| RMSE on observed cells | 0.04084 |
-| RMSE on all zero-imputed cells | 0.03914 |
-
-The full VAE and clustering path completed and produced a finite
-3,608 × 5 latent matrix. Its five-epoch loss and clusters are deliberately not
-reported as scientific findings because this run tests compatibility and
-scalability, not model selection or biological validity.
+That reduced 20-component, five-epoch run predates the strict shared holdout
+implementation. It demonstrates file compatibility and computational
+feasibility only; its model metrics are not presented as current
+out-of-sample evidence.
 
 ## Remaining blockers for biological claims
 
-1. Run the documented 50-component/9-latent configuration to convergence and
-   compare multiple seeds.
-2. Compare against linear and simple clustering baselines.
-3. Test cluster stability and sensitivity to missing-value treatment.
-4. Perform pathway or Gene Ontology enrichment with multiple-testing control.
-5. Compare embeddings with the published interaction-profile similarity
-   matrices or another accepted biological benchmark.
-
+1. Run the documented 50-component, nine-latent configuration to convergence
+   on the official data with the new strict split.
+2. Compare multiple component counts, latent dimensions, missingness
+   strategies, and training seeds.
+3. Supply a versioned Gene Ontology or pathway annotation and report corrected
+   enrichment results with known-complex controls.
+4. Compare the embedding with a published interaction-profile similarity
+   matrix or another accepted external biological benchmark.
