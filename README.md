@@ -1,86 +1,64 @@
 # Learning structure in the yeast genetic interaction map
 
-An end-to-end **data-analysis and bioinformatics project** for turning the Cell
-Map’s quantitative yeast genetic-interaction profiles into compact,
-interpretable representations. It demonstrates reproducible data ingestion,
-quality-aware preprocessing, randomized singular value decomposition (SVD), a
-beta-annealed variational autoencoder (VAE), K-means clustering, UMAP/PCA
-visualization, and validation through automated tests and an executable
-notebook.
+[![CI](https://github.com/AtomicGlance/yeast-genetic-interaction-learning/actions/workflows/ci.yml/badge.svg)](https://github.com/AtomicGlance/yeast-genetic-interaction-learning/actions/workflows/ci.yml)
 
-> The code and tutorial are executed on deterministic
-> synthetic data, and the complete pipeline is smoke-tested against the
-> official `SGA_NxN_clustered.cdt` file with a reduced 20-component,
-> five-epoch configuration. Biological conclusions require a full, documented
-> run and downstream functional-enrichment analysis.
+A reproducible bioinformatics pipeline for learning and testing compact
+representations of quantitative yeast genetic-interaction profiles. It combines
+strict query-level holdouts, randomized singular value decomposition (SVD), a
+beta-annealed variational autoencoder (VAE), linear and masked-entry baselines,
+cluster-stability analysis, and optional functional enrichment.
+
+> The public example uses deterministic synthetic data. The pipeline has also
+> completed a reduced smoke test on the official Cell Map NxN file. No
+> biological claim is made without a full run and an explicit annotation
+> source.
 
 ![Synthetic demonstration of the pipeline](assets/demo_overview.png)
 
-## Why this project matters?
+## Analysis contract
 
-The Costanzo et al. global interaction map contains measurements from roughly
-23 million double mutants and covers about 90% of budding-yeast genes. This
-repository shows how to:
-
-- parse the published Clustered Data Table (`.cdt`) format safely;
-- retain both epsilon values and an observation mask;
-- reduce thousands of interaction-profile features with randomized SVD;
-- learn a nonlinear latent representation with a reproducible VAE;
-- explore candidate gene modules without overstating clusters as biological
-  truth; and
-- package the analysis as a tested command-line workflow and executable
-  notebook.
-
-## Data Analysis skills demonstrated
-
-| Skill | Evidence in this repository |
-|---|---|
-| Data ingestion and wrangling | A reusable parser converts the published `.cdt` matrix into numerical profiles while preserving query and array metadata. |
-| Data-quality handling | Missing measurements are tracked with an explicit observation mask; observed and imputed cells are reported separately. |
-| Exploratory data analysis | Matrix dimensions, coverage, value ranges, reconstruction diagnostics, and cluster assignments are summarized as auditable outputs. |
-| Linear dimensionality reduction | Randomized SVD provides a scalable, interpretable baseline with singular values, loadings, scores, and reconstruction error. |
-| Machine learning | A reproducible beta-annealed VAE learns a nonlinear compressed representation from the SVD scores. |
-| Unsupervised learning | K-means identifies exploratory candidate modules, with careful separation between statistical clusters and validated biology. |
-| Data visualization | Scree, loss-history, and UMAP/PCA embedding plots communicate model behavior and latent structure. |
-| Reproducibility and software engineering | Fixed random seeds, a command-line interface, unit tests, an executed notebook, saved configuration, and documented limitations make the work reviewable and rerunnable. |
-
-Together, these components show practical ability with Python, NumPy, pandas,
-scikit-learn, PyTorch, quantitative validation, scientific communication, and
-reproducible analytical workflow design.
-
-## Important data model correction
-
-The published NxN matrix is **rectangular**, not a fully symmetric gene-by-gene
-matrix: rows are query mutant strains and columns are array mutant strains.
-The official May 2016 file used for validation contains 3,608 query profiles
-and 3,892 array-strain features. This pipeline preserves that structure instead
-of mirroring observations into a scientifically misleading square matrix.
+The published NxN matrix is rectangular: rows are query mutant strains and
+columns are array mutant strains. The pipeline preserves that structure and
+the original observation mask.
 
 ```mermaid
 flowchart LR
-    A["Cell Map NxN .cdt"] --> B["Validated profile matrix<br/>+ observation mask"]
-    B --> C["Randomized SVD<br/>50 components"]
-    C --> D["Beta-annealed VAE<br/>9-dimensional latent space"]
-    D --> E["K-means modules"]
-    D --> F["UMAP / PCA view"]
-    E --> G["Functional enrichment<br/>(future validation)"]
+    A["Cell Map NxN .cdt"] --> B["Validated matrix<br/>and observation mask"]
+    B --> C["Train/validation split<br/>by query profile"]
+    C --> D["SVD fit on train only"]
+    D --> E["VAE fit on train only"]
+    E --> F["Candidate clusters"]
+    C --> G["PCA baseline"]
+    B --> H["Masked observed-cell test"]
+    F --> I["Stability across seeds"]
+    F --> J["Optional enrichment<br/>with BH correction"]
 ```
+
+The same deterministic query split is used throughout. SVD loadings, feature
+standardization, and VAE parameters are learned from training profiles only;
+validation profiles are transformed out of sample.
+
+## What is implemented
+
+| Component | Evidence produced |
+|---|---|
+| CDT ingestion | Header validation, separate query/array metadata, finite `float32` matrix |
+| Missingness audit | Preserved observation mask and observed-versus-imputed counts |
+| Strict SVD holdout | Train-only loadings, transformed held-out profiles, energy and RMSE diagnostics |
+| Nonlinear model | Beta-annealed VAE with train-only scaling and best validation checkpoint |
+| Linear baseline | Standardized PCA fit on training queries and scored on validation queries |
+| Masked reconstruction | Observed interaction cells removed before SVD fitting and scored afterward |
+| Cluster robustness | Pairwise adjusted Rand index across multiple K-means seeds |
+| Biological validation hook | Hypergeometric over-representation tests with Benjamini-Hochberg correction |
+| Reproducibility | CLI, unit tests, saved split indices, manifests, CI, and executable notebook |
 
 ## Quick start
 
-Create an environment and install the package:
-
 ```bash
 python -m venv .venv
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-```
 
-Run the deterministic demonstration:
-
-```bash
 cellmap-embed demo --output data/demo/synthetic_nxn.cdt
 cellmap-embed all \
   --input data/demo/synthetic_nxn.cdt \
@@ -92,16 +70,29 @@ cellmap-embed all \
   --epochs 30
 ```
 
-On Windows PowerShell, either place the command on one line or replace the
-backslashes above with PowerShell backticks.
+On Windows PowerShell, put each command on one line or replace the shell
+continuations above with PowerShell backticks.
 
-## Run on the official Cell Map data
+## Optional functional enrichment
 
-1. Visit the
-   [Cell Map Costanzo 2016 download page](https://thecellmap.org/yeast/costanzo2016/).
-2. Download **Raw genetic interaction datasets: Matrix format**.
-3. Extract `SGA_NxN_clustered.cdt` into `data/raw/`.
-4. Run:
+Supply a JSON mapping from annotation-set names to query labels:
+
+```json
+{
+  "DNA repair": ["GENE1_label", "GENE2_label"],
+  "Ribosome biogenesis": ["GENE3_label", "GENE4_label"]
+}
+```
+
+Then add `--gene-sets annotations.json` to `cellmap-embed all`. The result is
+written to `evaluation/cluster_enrichment.tsv`; provenance remains the
+responsibility of the caller and is recorded in the run manifest.
+
+## Official Cell Map data
+
+Download the matrix-format data from the
+[Cell Map Costanzo 2016 page](https://thecellmap.org/yeast/costanzo2016/), place
+`SGA_NxN_clustered.cdt` in `data/raw/`, and run:
 
 ```bash
 cellmap-embed all \
@@ -113,51 +104,38 @@ cellmap-embed all \
   --epochs 50
 ```
 
-Raw and derived data are ignored by Git. This keeps the repository lightweight
-and ensures the dataset remains distributed from its authoritative source.
+Raw and derived data are ignored by Git.
 
 ## Outputs
 
 | Stage | Main artifacts |
 |---|---|
-| Prepare | compressed profiles, observation mask, row/column metadata, JSON audit summary |
-| SVD | query scores, array loadings, singular values, reconstruction diagnostics, scree plot |
-| VAE | latent embeddings, checkpoint, scaler, train/validation history, loss plot |
-| Explore | cluster assignments, 2D embedding, labeled exploratory visualization |
+| Prepare | Profiles, observation mask, metadata, audit summary |
+| SVD | Scores, loadings, fit indices, singular values, scree plot |
+| VAE | Embeddings, checkpoint, train-only scaler, loss history |
+| Explore | Cluster assignments and UMAP/PCA projection |
+| Evaluate | Shared split, PCA baseline, masked reconstruction, stability, optional enrichment |
 
-The VAE consumes the 50-dimensional SVD scores by default. Its nine-dimensional
-latent space is therefore a compression, unlike the six-input/nine-latent
-configuration discussed in the original exploratory chat.
-
-## Reproducibility and validation
+Run the automated checks with:
 
 ```bash
 python -m unittest discover -s tests -v
-python -m jupyter nbconvert \
-  --execute --to notebook --inplace notebooks/01_quickstart.ipynb
 ```
 
-The test suite checks CDT parsing, missing-value masking, deterministic SVD,
-VAE output shape and finiteness, and clustering. The notebook is a
-reader-facing walkthrough using clearly labeled synthetic data.
+## Interpretation limits
 
-## Scientific limitations
+- Zero is used as the neutral modeling baseline for missing CDT cells, but an
+  unobserved cell is not treated as a measured neutral interaction.
+- Query-level holdout tests representation transfer to unseen profiles; it
+  does not establish causal or cross-dataset generalization.
+- Masked-entry RMSE tests reconstruction under the configured imputation and
+  SVD model, not biological discovery.
+- Clusters remain candidate modules until enrichment and known-complex
+  controls are run against a documented annotation source.
 
-- Blank CDT cells are zero-imputed for modeling because epsilon zero is the
-  neutral baseline, but missing does not necessarily mean measured neutral.
-  The observation mask is always retained and reconstruction error is reported
-  separately on observed cells.
-- SVD and VAE axes are representations, not biological mechanisms.
-- K-means groups are exploratory candidate modules. Gene Ontology or pathway
-  enrichment, stability analysis, and comparison with published profile
-  similarities are required before assigning function.
-- A random train/validation split across query profiles tests reconstruction
-  generalization to held-out profiles; it does not establish causal or
-  biological generalization.
-
-See [docs/methodology.md](docs/methodology.md) for the full analysis contract.
-The [validation record](docs/validation.md) separates engineering checks from
-scientific claims.
+See [the methodology](docs/methodology.md) for the full analysis contract and
+[the validation record](docs/validation.md) for completed and outstanding
+checks.
 
 ## Primary sources
 
@@ -172,7 +150,7 @@ scientific claims.
 .
 ├── assets/                   # README figures generated from synthetic data
 ├── data/raw/                 # official data goes here; ignored by Git
-├── docs/                     # methodology and CV/interview notes
+├── docs/                     # methodology and validation record
 ├── notebooks/                # executable tutorial
 ├── src/cellmap_embedding/    # reusable pipeline package
 └── tests/                    # deterministic end-to-end checks
