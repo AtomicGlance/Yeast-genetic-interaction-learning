@@ -132,6 +132,8 @@ def train_vae(
     validation_fraction: float = 0.2,
     patience: int = 12,
     seed: int = 42,
+    training_indices: np.ndarray | None = None,
+    validation_indices: np.ndarray | None = None,
 ) -> dict[str, object]:
     """Train a VAE, retaining the best validation checkpoint and artifacts."""
 
@@ -161,11 +163,28 @@ def train_vae(
         seed=seed,
     )
 
-    rng = np.random.default_rng(seed)
-    indices = rng.permutation(values.shape[0])
-    validation_size = max(1, int(round(values.shape[0] * validation_fraction)))
-    validation_indices = indices[:validation_size]
-    training_indices = indices[validation_size:]
+    if (training_indices is None) != (validation_indices is None):
+        raise ValueError("Provide both training_indices and validation_indices.")
+    if training_indices is None:
+        rng = np.random.default_rng(seed)
+        indices = rng.permutation(values.shape[0])
+        validation_size = max(1, int(round(values.shape[0] * validation_fraction)))
+        validation_indices = indices[:validation_size]
+        training_indices = indices[validation_size:]
+    else:
+        training_indices = np.asarray(training_indices, dtype=int)
+        validation_indices = np.asarray(validation_indices, dtype=int)
+        combined = np.concatenate([training_indices, validation_indices])
+        if (
+            training_indices.ndim != 1
+            or validation_indices.ndim != 1
+            or len(training_indices) < 2
+            or len(validation_indices) < 1
+            or len(np.unique(combined)) != len(combined)
+            or combined.min() < 0
+            or combined.max() >= len(values)
+        ):
+            raise ValueError("The supplied query split is invalid or overlapping.")
 
     scaler = StandardScaler()
     training_values = scaler.fit_transform(values[training_indices]).astype(np.float32)
@@ -189,6 +208,7 @@ def train_vae(
     history: list[dict[str, float | int]] = []
     best_state = copy.deepcopy(model.state_dict())
     best_validation = float("inf")
+    best_validation_reconstruction = float("inf")
     epochs_without_improvement = 0
 
     for epoch in range(1, epochs + 1):
@@ -226,6 +246,7 @@ def train_vae(
 
         if validation_total < best_validation - 1e-6:
             best_validation = validation_total
+            best_validation_reconstruction = validation_reconstruction
             best_state = copy.deepcopy(model.state_dict())
             epochs_without_improvement = 0
         else:
@@ -288,6 +309,7 @@ def train_vae(
         "config": asdict(config),
         "epochs_completed": int(history_frame["epoch"].iloc[-1]),
         "best_validation_total": best_validation,
+        "best_validation_reconstruction": best_validation_reconstruction,
         "training_profiles": int(len(training_indices)),
         "validation_profiles": int(len(validation_indices)),
         "latent_shape": list(embeddings.shape),

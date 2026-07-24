@@ -21,27 +21,37 @@ def run_svd(
     output_dir: str | Path,
     n_components: int = 50,
     seed: int = 42,
+    fit_query_indices: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Run deterministic randomized SVD and save reusable artifacts."""
+    """Fit randomized SVD on selected queries and transform every profile."""
 
-    maximum = min(profiles.shape)
+    matrix = profiles.matrix.astype(np.float32, copy=False)
+    if fit_query_indices is None:
+        fit_indices = np.arange(matrix.shape[0], dtype=int)
+    else:
+        fit_indices = np.asarray(fit_query_indices, dtype=int)
+        if fit_indices.ndim != 1 or len(np.unique(fit_indices)) != len(fit_indices):
+            raise ValueError("fit_query_indices must be a unique one-dimensional array.")
+        if len(fit_indices) < 2 or fit_indices.min() < 0 or fit_indices.max() >= len(matrix):
+            raise ValueError("fit_query_indices are empty, too small, or out of range.")
+    fit_matrix = matrix[fit_indices]
+    maximum = min(fit_matrix.shape)
     if maximum < 2:
         raise ValueError("SVD requires at least a 2 x 2 matrix.")
     components = min(int(n_components), maximum - 1)
     if components < 1:
         raise ValueError("n_components must be positive.")
 
-    matrix = profiles.matrix.astype(np.float32, copy=False)
-    u_matrix, singular_values, vt_matrix = randomized_svd(
-        matrix,
+    _, singular_values, vt_matrix = randomized_svd(
+        fit_matrix,
         n_components=components,
         n_iter=7,
         random_state=seed,
         flip_sign=True,
     )
-    query_scores = u_matrix * singular_values
+    query_scores = matrix @ vt_matrix.T
     squared_energy = singular_values**2
-    total_energy = float(np.square(matrix, dtype=np.float64).sum())
+    total_energy = float(np.square(fit_matrix, dtype=np.float64).sum())
     energy_fraction = squared_energy / total_energy if total_energy else np.zeros_like(squared_energy)
     cumulative_energy = np.cumsum(energy_fraction)
 
@@ -70,6 +80,7 @@ def run_svd(
         singular_values=singular_values.astype(np.float32),
         array_loadings=vt_matrix.astype(np.float32),
         energy_fraction=energy_fraction.astype(np.float32),
+        fit_query_indices=fit_indices,
     )
 
     component_names = [f"svd_{index + 1:02d}" for index in range(components)]
@@ -120,6 +131,9 @@ def run_svd(
         "array_features": int(profiles.shape[1]),
         "components": components,
         "random_seed": seed,
+        "fit_query_profiles": int(len(fit_indices)),
+        "out_of_sample_query_profiles": int(matrix.shape[0] - len(fit_indices)),
+        "energy_reference": "SVD fit query profiles",
         "captured_energy_fraction": float(cumulative_energy[-1]),
         "rmse_all_cells": rmse_all,
         "rmse_observed_cells": rmse_observed,

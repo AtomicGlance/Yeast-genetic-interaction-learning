@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+      - name: Run strict synthetic evaluation
+        shell: bash
+        run: |
+          cellmap-embed demo \
+            --output /tmp/synthetic.cdt \
+            --queries 30 \
+            --arrays 36 \
+            --modules 3
+          cellmap-embed all \
+            --input /tmp/synthetic.cdt \
+            --output-dir /tmp/output \
+            --svd-components 8 \
+            --latent-dim 2 \
+            --clusters 3 \
+            --projection pca \
+            --epochs 4 \
+            --batch-size 8 \
+            --warmup-epochs 3
+          python -c "import json; p=json.load(open('/tmp/output/run_manifest.json')); assert p['svd']['out_of_sample_query_profiles'] > 0; assert p['evaluation']['masked_reconstruction']['held_out_cells'] > 0"

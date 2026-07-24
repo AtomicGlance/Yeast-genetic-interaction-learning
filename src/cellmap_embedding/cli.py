@@ -12,6 +12,13 @@ from .cdt import load_prepared, read_cdt, save_prepared
 from .clustering import cluster_embeddings
 from .decomposition import run_svd
 from .demo import generate_synthetic_cdt
+from .evaluation import (
+    cluster_stability,
+    enrich_clusters,
+    linear_pca_baseline,
+    make_query_split,
+    masked_svd_benchmark,
+)
 from .vae import train_vae
 
 
@@ -78,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
     all_steps.add_argument("--epochs", type=int, default=50)
     all_steps.add_argument("--batch-size", type=int, default=128)
     all_steps.add_argument("--warmup-epochs", type=int, default=25)
+    all_steps.add_argument("--validation-fraction", type=float, default=0.2)
+    all_steps.add_argument("--masked-fraction", type=float, default=0.05)
+    all_steps.add_argument(
+        "--gene-sets",
+        help="Optional JSON mapping of annotation-set names to query labels.",
+    )
     all_steps.add_argument("--seed", type=int, default=42)
     return parser
 
@@ -143,11 +156,24 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(args.output_dir)
     profiles, archive = _prepare(args.input, root / "prepared")
+    training_indices, validation_indices = make_query_split(
+        profiles.shape[0],
+        validation_fraction=args.validation_fraction,
+        seed=args.seed,
+    )
+    evaluation_dir = root / "evaluation"
+    evaluation_dir.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        evaluation_dir / "query_split.npz",
+        training_indices=training_indices,
+        validation_indices=validation_indices,
+    )
     svd_result = run_svd(
         profiles,
         root / "svd",
         n_components=args.svd_components,
         seed=args.seed,
+        fit_query_indices=training_indices,
     )
     vae_result = train_vae(
         np.asarray(svd_result["query_scores"]),
@@ -158,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
         batch_size=args.batch_size,
         warmup_epochs=args.warmup_epochs,
         seed=args.seed,
+        training_indices=training_indices,
+        validation_indices=validation_indices,
     )
     cluster_result = cluster_embeddings(
         np.asarray(vae_result["embeddings"]),
@@ -167,12 +195,64 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         projection=args.projection,
     )
+    evaluation = {
+        "query_split": {
+            "unit": "query profiles",
+            "training_profiles": int(len(training_indices)),
+            "validation_profiles": int(len(validation_indices)),
+            "validation_fraction": args.validation_fraction,
+            "random_seed": args.seed,
+        },
+        "linear_baseline": linear_pca_baseline(
+            np.asarray(svd_result["query_scores"]),
+            training_indices,
+            validation_indices,
+            latent_dim=args.latent_dim,
+        ),
+        "masked_reconstruction": masked_svd_benchmark(
+            profiles,
+            training_indices,
+            n_components=args.svd_components,
+            holdout_fraction=args.masked_fraction,
+            seed=args.seed,
+        ),
+        "cluster_stability": cluster_stability(
+            np.asarray(vae_result["embeddings"]),
+            n_clusters=args.clusters,
+        ),
+    }
+    if args.gene_sets:
+        with Path(args.gene_sets).open("r", encoding="utf-8") as handle:
+            gene_sets = json.load(handle)
+        enrichment = enrich_clusters(
+            np.asarray(cluster_result["assignments"]),
+            profiles.row_label,
+            gene_sets,
+        )
+        enrichment.to_csv(
+            evaluation_dir / "cluster_enrichment.tsv", sep="\t", index=False
+        )
+        evaluation["biological_enrichment"] = {
+            "status": "completed",
+            "annotation_source": str(Path(args.gene_sets)),
+            "tests": int(len(enrichment)),
+            "significant_tests_q_0_05": int((enrichment["q_value"] <= 0.05).sum()),
+        }
+    else:
+        evaluation["biological_enrichment"] = {
+            "status": "not run",
+            "reason": "No --gene-sets annotation JSON was supplied.",
+        }
+    (evaluation_dir / "summary.json").write_text(
+        json.dumps(evaluation, indent=2), encoding="utf-8"
+    )
     manifest = {
         "prepared_archive": str(archive),
         "shape": list(profiles.shape),
         "svd": svd_result["summary"],
         "vae": vae_result["summary"],
         "clusters": cluster_result["summary"],
+        "evaluation": evaluation,
     }
     (root / "run_manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8"
