@@ -8,12 +8,37 @@ strict query-level holdouts, randomized singular value decomposition (SVD), a
 beta-annealed variational autoencoder (VAE), linear and masked-entry baselines,
 cluster-stability analysis, and optional functional enrichment.
 
-> The public example uses deterministic synthetic data. The pipeline has also
-> completed a reduced smoke test on the official Cell Map NxN file. No
-> biological claim is made without a full run and an explicit annotation
-> source.
+> The tutorial uses deterministic synthetic data. A separate registered run on
+> the complete official Cell Map NxN matrix is published below. No biological
+> pathway claim is made without an explicit annotation source.
 
-![Synthetic demonstration of the pipeline](assets/demo_overview.png)
+![Official Cell Map latent-space clusters](assets/official_cellmap_clusters.png)
+
+## Official-data result
+
+The complete 3,608 × 3,892 Cell Map matrix was processed on 2026-07-26 with a
+fixed query-profile holdout, 50 SVD components, a nine-dimensional VAE, and 12
+candidate clusters.
+
+| Check | Observed result |
+|---|---:|
+| Training / held-out query profiles | 2,886 / 722 |
+| Observed matrix cells | 12,698,939 (90.43%) |
+| Energy captured by 50 train-fit SVD components | 26.60% |
+| Masked-cell RMSE | 0.04044 |
+| Zero-prediction baseline RMSE | 0.04476 |
+| Masked-cell RMSE improvement over zero baseline | 9.66% |
+| Mean / minimum pairwise cluster ARI | 0.589 / 0.430 |
+| Candidate-cluster size range | 9–680 profiles |
+
+The reconstruction improves on the neutral zero baseline, but the modest
+energy capture, moderate cluster stability, and highly uneven cluster sizes do
+not support strong biological claims. The result is useful as validated model
+evidence and as a clear boundary on what must be tested next.
+
+See the [official-data analysis](docs/official_data_analysis.md), the
+[validation record](docs/validation.md), and the machine-readable
+[registered summary](results/official_cellmap_2016/summary.json).
 
 ## Analysis contract
 
@@ -155,3 +180,7 @@ checks.
 ├── src/cellmap_embedding/    # reusable pipeline package
 └── tests/                    # deterministic end-to-end checks
 ```
+
+## License
+
+MIT
