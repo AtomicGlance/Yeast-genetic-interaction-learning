@@ -1,0 +1,44 @@
+{
+  "analysis_date": "2026-07-26",
+  "source": {
+    "name": "Cell Map Costanzo 2016 SGA_NxN_clustered.cdt",
+    "url": "https://thecellmap.org/yeast/costanzo2016/",
+    "sha256": "10e82acc42fe66416111cfecd7b62040c284664741df15bd2c3d95f7f410bd9c"
+  },
+  "data": {
+    "query_profiles": 3608,
+    "array_features": 3892,
+    "total_cells": 14042336,
+    "observed_cells": 12698939,
+    "observed_fraction": 0.9043323703406613,
+    "zero_imputed_missing_cells": 1343397
+  },
+  "configuration": {
+    "svd_components": 50,
+    "latent_dimensions": 9,
+    "candidate_clusters": 12,
+    "validation_fraction": 0.2,
+    "masked_fraction": 0.05,
+    "random_seed": 42
+  },
+  "results": {
+    "training_query_profiles": 2886,
+    "held_out_query_profiles": 722,
+    "captured_energy_fraction": 0.2659635841846466,
+    "observed_cell_rmse": 0.0383112631202099,
+    "masked_observed_cells": 507663,
+    "masked_cell_rmse": 0.04043884202837944,
+    "zero_baseline_rmse": 0.04476093500852585,
+    "relative_masked_rmse_improvement": 0.0965594882976228,
+    "vae_epochs_completed": 21,
+    "best_vae_validation_reconstruction": 30.494306500928886,
+    "mean_pairwise_adjusted_rand_index": 0.5885894932170789,
+    "minimum_pairwise_adjusted_rand_index": 0.4303595067798614,
+    "minimum_cluster_size": 9,
+    "maximum_cluster_size": 680
+  },
+  "biological_enrichment": {
+    "status": "not_run",
+    "reason": "No versioned external annotation source was supplied."
+  }
+}
